@@ -6,7 +6,51 @@
 import { speakAsync, cancelSpeech, ttsSupported, listVoices, whenVoicesReady, getMicStream, stopStream, startRecorder, isMicDenied, recorderSupported, boostPlayer } from './speech.js';
 
 /** Timing knobs (exported so tests can shorten them). */
-export const TIMING = { preSpeakMs: 450, guardMs: 300, minTurnMs: 3000, maxTurnMs: 6000, baseMs: 1800, perWordMs: 550 };
+export const TIMING = {
+  preSpeakMs: 450, guardMs: 300,
+  minTurnMs: 3000, maxTurnMs: 6000, baseMs: 1800, perWordMs: 550,   // base rule: 3-6 s by sentence length
+  maxAdaptiveMs: 15000, followFactor: 1.2, followPadMs: 800          // long sentences: time to repeat = voice time x 1.2 + 0.8 s
+};
+
+/** Long sentences are hard to shadow. Break them at commas / semicolons into pieces of about 16 words. */
+export function breakLong(sentence, maxWords) {
+  const limit = maxWords || 16;
+  const text = String(sentence || '').trim();
+  const count = function (t) { const m = t.match(/\S+/g); return m ? m.length : 0; };
+  if (count(text) <= limit) return [text];
+  const pieces = text.match(/[^,;:]+[,;:]?\s*/g) || [text];
+  const out = [];
+  let cur = '';
+  pieces.forEach(function (p) {
+    const t = p.trim();
+    if (!t) return;
+    const next = cur ? cur + ' ' + t : t;
+    if (cur && count(next) > limit) { out.push(cur); cur = t; } else cur = next;
+  });
+  if (cur) out.push(cur);
+  const hard = [];
+  out.forEach(function (piece) {
+    const w = piece.split(/\s+/);
+    if (w.length <= limit + 4) { hard.push(piece); return; }
+    const parts = Math.ceil(w.length / limit);
+    const size = Math.ceil(w.length / parts);
+    for (let i = 0; i < w.length; i += size) hard.push(w.slice(i, i + size).join(' '));
+  });
+  // a tiny leftover piece reads badly on its own: glue it to the previous one
+  const merged = [];
+  hard.forEach(function (piece) {
+    if (merged.length && count(piece) < 4 && count(merged[merged.length - 1]) + count(piece) <= limit + 6) {
+      merged[merged.length - 1] += ' ' + piece;
+    } else merged.push(piece);
+  });
+  return merged;
+}
+
+export function shorten(sentences, maxWords) {
+  const out = [];
+  sentences.forEach(function (s) { breakLong(s, maxWords).forEach(function (p) { out.push(p); }); });
+  return out;
+}
 
 const SPEEDS = [0.75, 0.85, 1.0];
 const TAGS = ['Got stuck', 'Too fast', 'Grammar', 'Good flow'];
@@ -57,7 +101,7 @@ async function loadTopics() {
   try {
     const list = await C.storage.getParagraphs('shadowing');
     mine = list.map(function (p) {
-      return { id: p.id, title: p.title, sentences: p.sentences && p.sentences.length ? p.sentences : utils.splitSentences(p.text), user: true };
+      return { id: p.id, title: p.title, sentences: shorten(p.sentences && p.sentences.length ? p.sentences : utils.splitSentences(p.text)), user: true };
     }).filter(function (t) { return t.sentences.length > 0; });
   } catch (e) { C.ui.toast('Could not load your saved texts.'); }
   topics = starter.concat(mine);
@@ -209,21 +253,26 @@ async function runLoop(token, from) {
     // otherwise the first words of the sentence are cut off.
     await sleep(TIMING.preSpeakMs);
     if (!isAlive(token)) return;
+    const spokeAt = performance.now();
     const res = await speakAsync(st.sentences[i], { rate: st.speed, voiceName: voiceName });
+    const spokeMs = res === 'ended' ? performance.now() - spokeAt : 0;
     if (!isAlive(token)) return;
     if (res === 'timeout' || res === 'error' || res === 'unsupported') C.ui.toast('Voice playback timed out - moving on', 2400);
     await sleep(TIMING.guardMs);               // echo guard: let the speaker fall silent
     if (!isAlive(token)) return;
-    await yourTurn(i, token);
+    await yourTurn(i, token, spokeMs);
     if (!isAlive(token)) return;
   }
   if (isAlive(token)) endSession(false);
 }
 
-async function yourTurn(i, token) {
+async function yourTurn(i, token, spokeMs) {
   const st = S;
   const words = utils.countWords(st.sentences[i]);
-  const turnMs = utils.clamp(TIMING.baseMs + words * TIMING.perWordMs, TIMING.minTurnMs, TIMING.maxTurnMs);
+  const baseMs = utils.clamp(TIMING.baseMs + words * TIMING.perWordMs, TIMING.minTurnMs, TIMING.maxTurnMs);
+  // Repeating takes about as long as the voice took to say it, so long sentences get more time.
+  const followMs = spokeMs ? spokeMs * TIMING.followFactor + TIMING.followPadMs : 0;
+  const turnMs = Math.min(Math.max(baseMs, followMs), TIMING.maxAdaptiveMs);
   setPhase('turn');
 
   let stream = null, rec = null;

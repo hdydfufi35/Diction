@@ -305,7 +305,7 @@ body.focus .dock { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 /* ---------- toasts ---------- */
 .toast-root {
   position: fixed; left: 0; right: 0; z-index: 60;
-  bottom: calc(76px + env(safe-area-inset-bottom));
+  bottom: calc(156px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   padding: 0 16px; pointer-events: none;
 }

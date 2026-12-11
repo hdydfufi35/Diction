@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="theme-color" content="#0B0B0D">
+<meta name="color-scheme" content="dark">
+<title>Diction</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="./pwa-192x192.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app" class="app">
+  <div id="banner" class="banner" hidden></div>
+  <div id="notice" class="notice" role="alert" hidden></div>
+  <header class="topbar">
+    <h1 id="screenTitle" class="topbar-title">Diction</h1>
+    <div id="topActions" class="topbar-actions"></div>
+  </header>
+  <div id="resumeBar" class="resume-bar" hidden></div>
+  <main id="view" class="view" tabindex="-1"></main>
+  <nav id="tabbar" class="tabbar" role="tablist" aria-label="Main sections"></nav>
+</div>
+<div id="sheetRoot" class="sheet-root"></div>
+<div id="toastRoot" class="toast-root" aria-live="polite"></div>
+<noscript><p style="padding:16px;color:#F2F2F4">Diction needs JavaScript to run.</p></noscript>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

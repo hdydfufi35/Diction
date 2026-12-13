@@ -2,7 +2,7 @@
  * - Only NEW words are passed on (Deduper): works for normal results and for the Android habit of
  *   re-sending the whole sentence again and again.
  * - The last word of an unfinished result is held back until it is final (it may still change).
- * - Restarts itself: 300 ms, then 1 s, then 2 s after errors, then gives up (caller shows "Tap to Resume").
+ * - Restarts itself: 150 ms, then 1 s, then 2 s after errors, then gives up (caller shows "Tap to Resume").
  * Never run this together with MediaRecorder: one microphone user at a time.
  */
 
@@ -102,7 +102,7 @@ export function createRecognizer(opts) {
         if (opts.onGiveUp) opts.onGiveUp();
         return;
       }
-      const delay = consec === 0 ? 300 : (consec === 1 ? 1000 : 2000);
+      const delay = consec === 0 ? 150 : (consec === 1 ? 1000 : 2000);   // short gap: words spoken meanwhile are lost
       status('reconnecting');
       timer = setTimeout(function () {
         if (!active) return;

@@ -3,52 +3,71 @@
  * The mic is closed while the voice speaks and fully released before the next sentence.
  */
 
-import { speakAsync, cancelSpeech, ttsSupported, listClearVoices, whenVoicesReady, getMicStream, stopStream, startRecorder, isMicDenied, recorderSupported, boostPlayer } from './speech.js';
+import { speakAsync, cancelSpeech, ttsSupported, listClearVoices, whenVoicesReady, getMicStream, stopStream, startRecorder, isMicDenied, recorderSupported, boostPlayer, EndOfSpeech, watchLevel } from './speech.js';
 
 /** Timing knobs (exported so tests can shorten them). */
 export const TIMING = {
-  preSpeakMs: 450, guardMs: 300,
-  minTurnMs: 3000, maxTurnMs: 6000, baseMs: 1800, perWordMs: 550,   // base rule: 3-6 s by sentence length
-  maxAdaptiveMs: 15000, followFactor: 1.2, followPadMs: 800          // long sentences: time to repeat = voice time x 1.2 + 0.8 s
+  preSpeakMs: 450, guardMs: 250,
+  baseMs: 1200, perWordMs: 350, minTurnMs: 1500, maxTurnMs: 6000,   // time to repeat a sentence: short sentence = short wait
+  followFactor: 1.2, followPadMs: 600, maxAdaptiveMs: 15000,         // long sentence: voice time x 1.2 + 0.6 s
+  silenceMs: 850, minSpeechMs: 350, hardCapFactor: 1.8              // moves on once you stop speaking
 };
 
-/** Long sentences are hard to shadow. Break them at commas / semicolons into pieces of about 16 words. */
-export function breakLong(sentence, maxWords) {
-  const limit = maxWords || 16;
+const JOINERS = new Set(['and', 'but', 'or', 'so', 'because', 'which', 'that', 'while', 'when', 'as', 'if', 'although',
+  'who', 'where', 'then', 'until', 'after', 'before', 'with', 'without', 'into', 'through', 'like', 'of']);
+
+function wordCount(t) { const m = String(t).match(/\S+/g); return m ? m.length : 0; }
+
+/** Split one over-long clause at a joining word near its middle (both halves at least 4 words). */
+function splitAtJoiner(piece, max) {
+  if (wordCount(piece) <= max) return [piece];
+  const w = piece.split(/\s+/);
+  const n = w.length;
+  let best = -1, bestGap = Infinity;
+  for (let i = 4; i <= n - 4; i++) {
+    if (JOINERS.has(w[i].toLowerCase().replace(/[^a-z']/g, ''))) {
+      const gap = Math.abs(i - n / 2);
+      if (gap < bestGap) { best = i; bestGap = gap; }
+    }
+  }
+  if (best < 0) {
+    const parts = Math.ceil(n / max), size = Math.ceil(n / parts), out = [];
+    for (let i = 0; i < n; i += size) out.push(w.slice(i, i + size).join(' '));
+    return out;
+  }
+  return splitAtJoiner(w.slice(0, best).join(' '), max).concat(splitAtJoiner(w.slice(best).join(' '), max));
+}
+
+/**
+ * Shadowing works best with short phrases. Break a long sentence at commas / semicolons / colons
+ * (then at joining words), and pack the pieces to about `target` words, never more than `max`.
+ */
+export function breakLong(sentence, maxWords, targetWords) {
+  const max = maxWords || 12;
+  const target = targetWords || 8;
   const text = String(sentence || '').trim();
-  const count = function (t) { const m = t.match(/\S+/g); return m ? m.length : 0; };
-  if (count(text) <= limit) return [text];
-  const pieces = text.match(/[^,;:]+[,;:]?\s*/g) || [text];
+  if (wordCount(text) <= max) return [text];
+  const clauses = (text.match(/[^,;:]+[,;:]?\s*/g) || [text]).map(function (c) { return c.trim(); }).filter(Boolean);
+  const pieces = [];
+  clauses.forEach(function (c) { splitAtJoiner(c, max).forEach(function (p) { pieces.push(p); }); });
   const out = [];
   let cur = '';
   pieces.forEach(function (p) {
-    const t = p.trim();
-    if (!t) return;
-    const next = cur ? cur + ' ' + t : t;
-    if (cur && count(next) > limit) { out.push(cur); cur = t; } else cur = next;
+    if (!cur) { cur = p; return; }
+    const w = wordCount(cur);
+    if (w < target && w + wordCount(p) <= max) cur += ' ' + p; else { out.push(cur); cur = p; }
   });
   if (cur) out.push(cur);
-  const hard = [];
-  out.forEach(function (piece) {
-    const w = piece.split(/\s+/);
-    if (w.length <= limit + 4) { hard.push(piece); return; }
-    const parts = Math.ceil(w.length / limit);
-    const size = Math.ceil(w.length / parts);
-    for (let i = 0; i < w.length; i += size) hard.push(w.slice(i, i + size).join(' '));
-  });
-  // a tiny leftover piece reads badly on its own: glue it to the previous one
-  const merged = [];
-  hard.forEach(function (piece) {
-    if (merged.length && count(piece) < 4 && count(merged[merged.length - 1]) + count(piece) <= limit + 6) {
-      merged[merged.length - 1] += ' ' + piece;
-    } else merged.push(piece);
-  });
-  return merged;
+  if (out.length > 1 && wordCount(out[out.length - 1]) < 4 && wordCount(out[out.length - 2]) + wordCount(out[out.length - 1]) <= max + 4) {
+    const last = out.pop();
+    out[out.length - 1] += ' ' + last;
+  }
+  return out;
 }
 
-export function shorten(sentences, maxWords) {
+export function shorten(sentences, maxWords, targetWords) {
   const out = [];
-  sentences.forEach(function (s) { breakLong(s, maxWords).forEach(function (p) { out.push(p); }); });
+  sentences.forEach(function (s) { breakLong(s, maxWords, targetWords).forEach(function (p) { out.push(p); }); });
   return out;
 }
 
@@ -273,6 +292,7 @@ async function yourTurn(i, token, spokeMs) {
   // Repeating takes about as long as the voice took to say it, so long sentences get more time.
   const followMs = spokeMs ? spokeMs * TIMING.followFactor + TIMING.followPadMs : 0;
   const turnMs = Math.min(Math.max(baseMs, followMs), TIMING.maxAdaptiveMs);
+  const hardCapMs = Math.min(TIMING.maxAdaptiveMs, turnMs * TIMING.hardCapFactor + 1000);
   setPhase('turn');
 
   let stream = null, rec = null;
@@ -287,13 +307,24 @@ async function yourTurn(i, token, spokeMs) {
   }
   st.stream = stream; st.rec = rec;
 
+  // Listen to the mic level so the turn can end as soon as you stop speaking.
+  const gate = new EndOfSpeech({ silenceMs: TIMING.silenceMs, minSpeechMs: TIMING.minSpeechMs });
+  const meter = stream ? watchLevel(stream, function (rms) { gate.push(rms, performance.now()); }, 50) : null;
+
   const t0 = performance.now();
   for (;;) {
-    const el = performance.now() - t0;
+    const now = performance.now();
+    const el = now - t0;
     if (st.ui) st.ui.turnFill.style.width = Math.min(100, el / turnMs * 100).toFixed(1) + '%';
-    if (el >= turnMs || !isAlive(token)) break;
-    await sleep(60);
+    if (!isAlive(token)) break;
+    if (meter) {
+      if (gate.shouldEnd(now)) break;                                  // you spoke, then went quiet
+      if (el >= turnMs && gate.silentFor(now, 400)) break;             // time is up and you are not speaking
+      if (el >= hardCapMs) break;                                      // never wait forever
+    } else if (el >= turnMs) break;                                    // no level meter: plain timer
+    await sleep(40);
   }
+  if (meter) meter.stop();
 
   // Close the mic completely before the next sentence is spoken (prevents Android's volume drop).
   const blob = rec ? await rec.stop() : null;

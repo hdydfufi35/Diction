@@ -230,3 +230,59 @@ export function boostPlayer(audioEl, gain) {
     return { close: function () { try { ac.close(); } catch (e) { /* ignore */ } } };
   } catch (e) { return null; }
 }
+
+/* ---------- knowing when you stopped speaking ---------- */
+
+/**
+ * Decides from microphone loudness (RMS) whether the speaker has started and then stopped.
+ * "Noise floor" = the quietest level heard so far; speech is anything clearly louder than that
+ * (3x the floor, and never below a small absolute level). Works even if you start speaking at once.
+ */
+export class EndOfSpeech {
+  constructor(opts) {
+    this.silenceMs = (opts && opts.silenceMs) || 850;
+    this.minSpeechMs = (opts && opts.minSpeechMs) || 350;
+    this.minLevel = (opts && opts.minLevel) || 0.008;
+    this.reset();
+  }
+  reset() { this.last = null; this.floor = Infinity; this.voicedMs = 0; this.lastVoiceAt = null; }
+  push(rms, nowMs) {
+    const dt = this.last === null ? 0 : nowMs - this.last;
+    this.last = nowMs;
+    this.floor = Math.min(this.floor, rms);
+    if (rms > Math.max(this.minLevel, this.floor * 3)) { this.voicedMs += dt; this.lastVoiceAt = nowMs; }
+  }
+  get started() { return this.voicedMs >= this.minSpeechMs; }
+  /** true when no voice has been heard for `ms` (or never) */
+  silentFor(nowMs, ms) { return this.lastVoiceAt === null ? true : nowMs - this.lastVoiceAt >= ms; }
+  /** spoke, then went quiet long enough */
+  shouldEnd(nowMs) { return this.started && this.silentFor(nowMs, this.silenceMs); }
+}
+
+/** Reports the mic loudness (RMS 0..1) every `intervalMs`. Returns { stop() } or null if unsupported. */
+export function watchLevel(stream, onLevel, intervalMs) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    const ac = new AC();
+    const src = ac.createMediaStreamSource(stream);
+    const an = ac.createAnalyser();
+    an.fftSize = 1024;
+    src.connect(an);
+    try { if (ac.state === 'suspended') ac.resume(); } catch (e) { /* ignore */ }
+    const buf = new Float32Array(an.fftSize);
+    const id = setInterval(function () {
+      an.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      onLevel(Math.sqrt(sum / buf.length));
+    }, intervalMs || 50);
+    return {
+      stop: function () {
+        clearInterval(id);
+        try { src.disconnect(); } catch (e) { /* ignore */ }
+        try { ac.close(); } catch (e) { /* ignore */ }
+      }
+    };
+  } catch (e) { return null; }
+}

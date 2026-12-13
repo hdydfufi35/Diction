@@ -5,11 +5,15 @@
  * Rules: a contraction is ONE token that matches either the merged word ("im") or the spoken pair ("i am").
  * Lookahead window = 4 tokens: nearest match wins and the tokens in between turn red.
  * Words that match nothing in the window (noise, fillers, repeats) are ignored.
+ * Resync: if the app fell behind (fast reading, words the engine dropped), a run of 3 spoken words that
+ * match the script a little further ahead moves the pointer there; the words in between turn red.
  */
 
 import { wordMatches } from './utils.js';
 
 const WINDOW = 4;
+const RESYNC_AHEAD = 18;   // how far ahead a 3-word run may be found when the reader got ahead of the app
+const RESYNC_RUN = 3;
 
 function displayWord(token) {
   return String(token.raw || token.norm).toLowerCase().replace(/[^a-z0-9']/g, '').replace(/^'+|'+$/g, '') || token.norm;
@@ -77,25 +81,51 @@ export class Matcher {
     return Array.from(set);
   }
 
-  _match(i) {
+  /** Does script token i match the spoken words starting at buf[off]? */
+  _match(i, off) {
+    const o = off || 0;
+    const avail = this.buf.length - o;
     const forms = this.tokens[i].forms;
     let partial = false;
     for (const f of forms) {
-      if (f.length <= this.buf.length) {
+      if (f.length <= avail) {
         let ok = true;
         for (let j = 0; j < f.length; j++) {
-          if (!wordMatches(f[j], this.buf[j], this.acceptHomophones)) { ok = false; break; }
+          if (!wordMatches(f[j], this.buf[o + j], this.acceptHomophones)) { ok = false; break; }
         }
         if (ok) return { n: f.length, partial: false };
       } else {
         let ok = true;
-        for (let j = 0; j < this.buf.length; j++) {
-          if (!wordMatches(f[j], this.buf[j], this.acceptHomophones)) { ok = false; break; }
+        for (let j = 0; j < avail; j++) {
+          if (!wordMatches(f[j], this.buf[o + j], this.acceptHomophones)) { ok = false; break; }
         }
         if (ok) partial = true;
       }
     }
     return { n: 0, partial: partial };
+  }
+
+  /** Find RESYNC_RUN script tokens in a row, a bit further ahead, that match the spoken words. */
+  _resync(changed) {
+    if (this.buf.length < RESYNC_RUN) return false;
+    const last = Math.min(this.tokens.length, this.index + RESYNC_AHEAD);
+    for (let off = 0; off < this.buf.length; off++) {
+      for (let p = this.index + WINDOW; p < last; p++) {
+        let b = off, t = p, got = 0;
+        while (got < RESYNC_RUN && t < this.tokens.length) {
+          const r = this._match(t, b);
+          if (r.n > 0) { b += r.n; t++; got++; } else break;
+        }
+        if (got === RESYNC_RUN) {
+          for (let j = this.index; j < p; j++) { this.states[j] = 'red'; changed.add(j); }
+          for (let j = p; j < t; j++) { this.states[j] = 'green'; changed.add(j); }
+          this.index = t;
+          this.buf.splice(0, b);
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   _drain(changed, final) {
@@ -115,6 +145,7 @@ export class Matcher {
         this.buf.splice(0, used);
         continue;
       }
+      if (!partial && this._resync(changed)) continue;   // reader got ahead of the app: catch up
       if (partial && !final) break;                 // wait for the second word
       if (partial && final) {                       // benefit of the doubt
         this.states[idx] = 'green'; changed.add(idx);

@@ -39,6 +39,11 @@
 .read-stats .stat { padding: 14px 8px; }
 .read-stats .stat-value { font-size: 22px; }
 
+/* live "what the app heard" line + transcript in the review */
+.read-heard { flex: none; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.read-heard-text { flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.read-transcript { margin: 0; padding: 12px; max-height: 140px; overflow-y: auto; font-size: 13px; line-height: 1.5; color: var(--muted); background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; user-select: text; }
+
 /* shared bits also defined in shadowing.css (so Read works even if Shadow was never opened) */
 .field { display: flex; flex-direction: column; gap: 8px; }
 .result-summary { margin: 0; font-size: 14px; color: var(--muted); }

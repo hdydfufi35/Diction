@@ -26,18 +26,28 @@ if (ttsSupported()) {
   try { window.speechSynthesis.addEventListener('voiceschanged', refreshVoices); } catch (e) { /* ignore */ }
 }
 
+function onlineNow() { return typeof navigator === 'undefined' || navigator.onLine !== false; }
+
+/**
+ * Online (network) voices are usually much clearer than the offline ones, but need internet.
+ * Online: prefer them. Offline: only voices that work offline.
+ */
 function pickVoice(lang, name) {
   if (!voices.length) refreshVoices();
+  const pool = onlineNow() ? voices : voices.filter(function (v) { return v.localService; });
+  const usable = pool.length ? pool : voices;
   if (name) {
-    const exact = voices.find(function (v) { return v.name === name; });
+    const exact = usable.find(function (v) { return v.name === name; });
     if (exact) return exact;
   }
   const order = [lang, 'en-IN', 'en-US', 'en-GB'];
   for (const want of order) {
-    const hit = voices.find(function (v) { return v.lang && v.lang.replace('_', '-').toLowerCase() === want.toLowerCase(); });
-    if (hit) return hit;
+    const matches = usable.filter(function (v) { return v.lang && v.lang.replace('_', '-').toLowerCase() === want.toLowerCase(); });
+    const best = matches.find(function (v) { return !v.localService; }) || matches[0];
+    if (best) return best;
   }
-  return voices.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf('en') === 0; }) || null;
+  const en = usable.filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf('en') === 0; });
+  return en.find(function (v) { return !v.localService; }) || en[0] || null;
 }
 
 /** English voices installed on this phone, for the voice picker. */
@@ -47,6 +57,20 @@ export function listVoices() {
     .filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf('en') === 0; })
     .map(function (v) { return { name: v.name, lang: v.lang, local: !!v.localService }; })
     .sort(function (a, b) { return a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name); });
+}
+
+/**
+ * Short list for the picker: online (clearer) English voices only, best accents first, at most `max`.
+ * Offline voices are never listed. Speaking still falls back to the phone's default voice if none exist.
+ * Returns { voices, onlineFound }.
+ */
+export function listClearVoices(max) {
+  const all = listVoices();
+  const online = all.filter(function (v) { return !v.local; });
+  const pref = ['en-US', 'en-GB', 'en-IN'];
+  const rank = function (v) { const i = pref.indexOf(v.lang.replace('_', '-')); return i < 0 ? 9 : i; };
+  const pool = online.slice().sort(function (a, b) { return rank(a) - rank(b) || a.name.localeCompare(b.name); });
+  return { voices: pool.slice(0, max || 4), onlineFound: online.length > 0 };
 }
 
 /** Android loads its voice list late. Resolves when voices exist (or after a short wait). */

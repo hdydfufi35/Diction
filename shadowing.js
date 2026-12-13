@@ -3,7 +3,7 @@
  * The mic is closed while the voice speaks and fully released before the next sentence.
  */
 
-import { speakAsync, cancelSpeech, ttsSupported, listVoices, whenVoicesReady, getMicStream, stopStream, startRecorder, isMicDenied, recorderSupported, boostPlayer } from './speech.js';
+import { speakAsync, cancelSpeech, ttsSupported, listClearVoices, whenVoicesReady, getMicStream, stopStream, startRecorder, isMicDenied, recorderSupported, boostPlayer } from './speech.js';
 
 /** Timing knobs (exported so tests can shorten them). */
 export const TIMING = {
@@ -549,7 +549,8 @@ function openAddText() {
 
 async function openVoicePicker() {
   await whenVoicesReady();
-  const voices = listVoices();
+  const found = listClearVoices(4);
+  const voices = found.voices;
   const list = h('div', { class: 'stack', style: { gap: '8px' } });
   const sheetRef = { api: null };
 
@@ -569,12 +570,13 @@ async function openVoicePicker() {
     list.appendChild(h('div', { class: 'voice-line' }, selectBtn, testBtn));
   }
 
-  addRow('Automatic', 'Best English voice found', '');
-  voices.forEach(function (v) { addRow(v.name, v.lang + ' - ' + (v.local ? 'works offline' : 'needs internet'), v.name); });
+  addRow('Automatic', found.onlineFound ? 'Clearest online voice' : 'Phone default voice', '');
+  voices.forEach(function (v) { addRow(v.name, v.lang + ' - online, clearer', v.name); });
 
   const body = h('div', { class: 'stack', style: { gap: '16px' } },
-    h('p', { class: 'footnote', style: { margin: '0' } }, 'Tap the speaker to hear a voice, tap the name to use it.'),
-    list,
-    voices.length ? null : h('p', { class: 'footnote', style: { margin: '0' } }, 'No English voices were found. In Android Settings, open Text-to-speech output, choose Speech Services by Google, and install an English (India) voice.'));
+    h('p', { class: 'footnote', style: { margin: '0' } }, found.onlineFound
+      ? 'Online voices need internet and sound clearer. Tap the speaker to hear one, tap the name to use it.'
+      : 'No online voices were found on this phone, so the phone default voice is used. To get clearer voices: Android Settings > search "Text-to-speech output" > Speech Services by Google > install the English voices, then reopen Diction.'),
+    list);
   sheetRef.api = C.ui.openSheet({ title: 'Choose voice', body: body, onClose: function () { cancelSpeech(); } });
 }

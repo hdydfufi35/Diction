@@ -1,0 +1,54 @@
+/* Diction - teleprompter.css : Read tab */
+
+.read-screen { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.aa { font-size: 14px; font-weight: 600; color: var(--accent); }
+
+.read-select {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 52px; padding: 0 16px;
+  background: var(--canvas); border: 0; border-bottom: 1px solid var(--line);
+  color: var(--text); font-size: 15px; font-weight: 500; text-align: left;
+}
+.read-select-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.read-size {
+  flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  min-height: 48px; background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.read-slider { flex: 1; min-width: 0; }
+.read-size-value { min-width: 40px; text-align: right; font-size: 13px; font-weight: 600; }
+
+.read-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; position: relative; padding: 20px 20px 24px; }
+.read-text {
+  margin: 0; font-size: var(--read-size, 25px); line-height: 1.75; font-weight: 400;
+  overflow-wrap: anywhere; color: var(--text);
+}
+.read-scroll.reading .read-text { padding-bottom: 55vh; }
+.tok { color: var(--text); }
+.reading .tok { color: var(--muted); }
+.reading .tok.green { color: var(--ok); }
+.reading .tok.red { color: var(--bad); text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.reading .tok.active { color: var(--text); border-bottom: 2px solid var(--accent); }
+
+.read-bar {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 16px; border-bottom: 1px solid var(--line);
+}
+.read-offline { margin: 0; text-align: center; }
+.read-stats { border: 1px solid var(--line); border-radius: var(--radius); background: var(--canvas); }
+.read-stats .stat { padding: 14px 8px; }
+.read-stats .stat-value { font-size: 22px; }
+
+/* shared bits also defined in shadowing.css (so Read works even if Shadow was never opened) */
+.field { display: flex; flex-direction: column; gap: 8px; }
+.result-summary { margin: 0; font-size: 14px; color: var(--muted); }
+.voice-option {
+  flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 14px; text-align: left; border-radius: var(--radius);
+  background: var(--canvas); border: 1px solid var(--line); color: var(--text);
+}
+.voice-option[aria-pressed="true"] { border-color: var(--accent); }
+.voice-option[aria-pressed="true"] svg { color: var(--accent); }
+.voice-option-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.voice-option-name { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-option-meta { font-size: 12px; color: var(--muted); }

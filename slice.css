@@ -25,8 +25,6 @@
 .slice-word.is-short { font-size: 30px; }
 .slice-word.is-mid { font-size: 26px; }
 .slice-word.is-long { font-size: 20px; }
-.slice-word.is-cut { color: var(--ok); border-color: var(--ok); text-decoration: line-through; opacity: 0; transition: opacity 0.3s ease-out; }
-.slice-word.is-miss { color: var(--bad); border-color: var(--bad); opacity: 0; transition: opacity 0.3s ease-out; }
 
 .slice-stats { border: 1px solid var(--line); border-radius: var(--radius); background: var(--canvas); }
 .slice-stats .stat { padding: 14px 8px; }
@@ -35,5 +33,4 @@
 .result-summary { margin: 0; font-size: 14px; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
-  .slice-word.is-cut, .slice-word.is-miss { transition: none; }
-}
+  .slice-word.is-cut, }

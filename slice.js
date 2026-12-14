@@ -4,7 +4,7 @@
  *
  * Fixed rules (nothing changes mid-round):
  *  - A round is a fixed set of words: 15 random ones from a starter pack, or EVERY word of your own list. It always ends.
- *  - Speed only sets how many words are on screen at once and how long each one stays.
+ *  - Words come one at a time. Speed only sets how long a word takes to fall.
  *  - Time is measured with one monotonic clock that stops while the game is paused.
  *  - One microphone user only: speech recognition. Needs internet, like the Read tab.
  */
@@ -13,11 +13,11 @@ import { createRecognizer, recognitionSupported } from './recognizer.js';
 import { speakAsync, cancelSpeech } from './speech.js';
 
 /** Exported so tests can shorten them. */
-export const TIMING = { countdownMs: 3000, lifeScale: 1, spawnGapMs: 900, endDelayMs: 500, tickMs: 50, fadeMs: 350 };
+export const TIMING = { countdownMs: 3000, lifeScale: 1, spawnGapMs: 700, endDelayMs: 500, tickMs: 50, fadeMs: 350, fadeInMs: 350 };
 export const SPEEDS = {
   slow: { label: 'Slow', visible: 1, lifeMs: 10000 },
-  medium: { label: 'Medium', visible: 2, lifeMs: 8000 },
-  fast: { label: 'Fast', visible: 3, lifeMs: 6000 }
+  medium: { label: 'Medium', visible: 1, lifeMs: 8000 },
+  fast: { label: 'Fast', visible: 1, lifeMs: 6000 }
 };
 export const ROUND_SIZE = 15;   // starter packs only; your own lists and weak words are played in full
 export const MIN_WORDS = 5;
@@ -137,7 +137,7 @@ function renderIdle() {
     h('hr', { class: 'slice-rule' }),
     h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Speed'), seg,
       h('p', { class: 'footnote', style: { margin: '0' } },
-        roundSize(pack) + ' words - ' + speed.visible + (speed.visible === 1 ? ' at a time - ' : ' at a time - ') + (speed.lifeMs / 1000) + ' seconds each')));
+        roundSize(pack) + ' words - one at a time - ' + (speed.lifeMs / 1000) + ' seconds each')));
 
   const listen = canListen();
   const startBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'sliceStart', on: { click: function () { startRound(); } } }, 'Start');
@@ -225,10 +225,10 @@ function startRound(opts) {
   C.ui.session.enter({ pause: onPause, resume: onResume });
   S = {
     pack: { id: pack.id, title: pack.title }, speedKey: speedKey, speed: SPEEDS[speedKey],
-    queue: words.slice(), total: words.length, live: [], lanes: new Set(),
+    queue: words.slice(), total: words.length, live: [],
     cuts: [], misses: new Map(), streak: 0, best: 0,
     sw: new utils.Stopwatch(), paused: false, ended: false, playing: false,
-    lastSpawn: -1e9, rec: null, tick: null, endTimer: null, countToken: 0, ui: null
+    lastResolve: -1e9, rec: null, tick: null, endTimer: null, countToken: 0, ui: null
   };
   renderStage();
   S.rec = createRecognizer({
@@ -295,55 +295,46 @@ function tick() {
   if (!S || S.ended || S.paused || !S.playing) return;
   const t = now();
   S.live.slice().forEach(function (w) { if (t >= w.expireAt) missWord(w); });
-  while (S.live.length < S.speed.visible && S.queue.length && t - S.lastSpawn >= TIMING.spawnGapMs) spawn(t);
+  while (S.live.length < S.speed.visible && S.queue.length && t - S.lastResolve >= TIMING.spawnGapMs) spawn(t);
   if (!S.queue.length && !S.live.length && !S.endTimer) {
     const st = S;
     S.endTimer = setTimeout(function () { if (S === st && !st.ended) endRound(false); }, TIMING.endDelayMs);
   }
 }
 
-function freeLane() {
-  for (let i = 0; i < S.speed.visible; i++) if (!S.lanes.has(i)) return i;
-  return 0;
-}
-
 function spawn(t) {
   const text = S.queue.shift();
-  const lane = freeLane();
-  S.lanes.add(lane);
   const el = h('span', { class: 'slice-word ' + (text.length > 11 ? 'is-long' : (text.length > 7 ? 'is-mid' : 'is-short')) }, text);
   S.ui.stage.appendChild(el);
 
+  // A random spot (kept away from the edges); the word falls straight down from there.
   const stageW = S.ui.stage.clientWidth, stageH = S.ui.stage.clientHeight;
-  const centers = { 1: [0.5], 2: [0.27, 0.73], 3: [0.2, 0.5, 0.8] }[S.speed.visible];
   const w = el.offsetWidth || 0;
-  const left = Math.min(Math.max(centers[lane] * stageW, w / 2 + 8), Math.max(w / 2 + 8, stageW - w / 2 - 8));
-  el.style.left = left + 'px';
+  const want = stageW * (0.2 + 0.6 * Math.random());
+  el.style.left = Math.min(Math.max(want, w / 2 + 12), Math.max(w / 2 + 12, stageW - w / 2 - 12)) + 'px';
 
   const life = lifeMs();
-  let anim = null;
+  const anims = [];
   if (typeof el.animate === 'function') {
-    // Fruit-toss arc: launched from below the bottom edge, rises to a peak, then falls back out at the bottom.
-    const below = stageH + 12;
-    const peak = Math.max(0, stageH * (0.08 + Math.random() * 0.14));
-    const drift = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 22);
-    const at = function (dx, y) { return 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), ' + Math.round(y) + 'px)'; };
-    anim = el.animate([
-      { transform: at(-drift, below), offset: 0, easing: 'cubic-bezier(0.2, 0.8, 0.4, 1)' },
-      { transform: at(0, peak), offset: 0.42, easing: 'cubic-bezier(0.55, 0, 0.9, 0.45)' },
-      { transform: at(drift, below), offset: 1 }
-    ], { duration: life, fill: 'forwards' });
+    const dist = Math.max(0, stageH - (el.offsetHeight || 0) - 8);
+    // Fall: constant speed with a very soft start, never upwards, never sideways.
+    anims.push(el.animate([
+      { transform: 'translate(-50%, 0px)', offset: 0, easing: 'cubic-bezier(0.4, 0, 1, 1)' },
+      { transform: 'translate(-50%, ' + Math.round(dist * 0.03) + 'px)', offset: 0.06, easing: 'linear' },
+      { transform: 'translate(-50%, ' + Math.round(dist) + 'px)', offset: 1 }
+    ], { duration: life, fill: 'forwards' }));
+    // Fade-in at the top, so the word never "pops" into view.
+    anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: Math.min(TIMING.fadeInMs, life * 0.15), easing: 'ease-out' }));
   }
-  const word = { text: text, norm: utils.normalizeSpoken(text).join(''), lane: lane, el: el, anim: anim, bornAt: t, expireAt: t + life };
+  const word = { text: text, norm: utils.normalizeSpoken(text).join(''), el: el, anims: anims, bornAt: t, expireAt: t + life };
   S.live.push(word);
-  S.lastSpawn = t;
 }
 
 function release(w) {
   const i = S.live.indexOf(w);
   if (i >= 0) S.live.splice(i, 1);
-  S.lanes.delete(w.lane);
-  if (w.anim) { try { w.anim.pause(); } catch (e) { /* ignore */ } }
+  S.lastResolve = now();
+  w.anims.forEach(function (a) { try { a.pause(); } catch (e) { /* ignore */ } });
 }
 
 function fadeOut(w, cls) {
@@ -378,7 +369,7 @@ function onPause() {
   S.paused = true;
   S.countToken++;
   S.sw.pause();
-  S.live.forEach(function (w) { if (w.anim) { try { w.anim.pause(); } catch (e) { /* ignore */ } } });
+  S.live.forEach(function (w) { w.anims.forEach(function (a) { try { a.pause(); } catch (e) { /* ignore */ } }); });
   if (S.rec) S.rec.pause();
   setStatus('paused');
 }
@@ -390,7 +381,7 @@ function onResume() {
   S.rec.start();
   if (!S.playing) { runCountdown(); return; }
   S.sw.start();
-  S.live.forEach(function (w) { if (w.anim) { try { w.anim.play(); } catch (e) { /* ignore */ } } });
+  S.live.forEach(function (w) { w.anims.forEach(function (a) { try { a.play(); } catch (e) { /* ignore */ } }); });
 }
 
 function clearTimers(st) {

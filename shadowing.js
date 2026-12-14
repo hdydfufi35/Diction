@@ -580,12 +580,18 @@ function openAddText() {
 
 async function openVoicePicker() {
   await whenVoicesReady();
-  // Every English voice on the phone, online (clearer) ones first, so anyone can pick what suits them.
-  const pref = ['en-US', 'en-GB', 'en-IN'];
-  const rank = function (v) { const i = pref.indexOf(v.lang.replace('_', '-')); return i < 0 ? 9 : i; };
-  const voices = listVoices().slice().sort(function (a, b) {
-    return (a.local === b.local ? 0 : (a.local ? 1 : -1)) || rank(a) - rank(b) || a.name.localeCompare(b.name);
-  });
+  // Short list: up to 3 US voices (online, clearer, ones first) and 1 India voice. One entry per voice name.
+  const all = listVoices();
+  const inLang = function (code) { return all.filter(function (v) { return v.lang.replace('_', '-').toLowerCase() === code.toLowerCase(); }); };
+  const best = function (arr) { return arr.slice().sort(function (a, b) { return (a.local === b.local ? 0 : (a.local ? 1 : -1)) || a.name.localeCompare(b.name); }); };
+  const seen = new Set();
+  const take = function (arr, n) {
+    const out = [];
+    for (const v of best(arr)) { if (seen.has(v.name)) continue; seen.add(v.name); out.push(v); if (out.length >= n) break; }
+    return out;
+  };
+  let voices = take(inLang('en-US'), 3).concat(take(inLang('en-IN'), 1));
+  if (!voices.length) voices = best(all).slice(0, 4);     // no US / India voice on this phone: show its best English ones
   const onlineFound = voices.some(function (v) { return !v.local; });
   const list = h('div', { class: 'stack', style: { gap: '8px' } });
   const sheetRef = { api: null };
@@ -611,7 +617,7 @@ async function openVoicePicker() {
 
   const body = h('div', { class: 'stack', style: { gap: '16px' } },
     h('p', { class: 'footnote', style: { margin: '0' } }, onlineFound
-      ? 'Online voices need internet and usually sound clearer. Tap the speaker to hear a voice, tap the name to use it.'
+      ? 'Showing the US voices and the India voice that sound clearest. Online voices need internet. Tap the speaker to hear a voice, tap the name to use it.'
       : 'Tap the speaker to hear a voice, tap the name to use it. For clearer voices: Android Settings > search "Text-to-speech output" > Speech Services by Google > install the English voices, then reopen Diction.'),
     list);
   sheetRef.api = C.ui.openSheet({ title: 'Choose voice', body: body, onClose: function () { cancelSpeech(); } });

@@ -75,6 +75,7 @@ const ICONS = {
   play: ['M6 4l14 8-14 8z'],
   pause: ['M7 4h3v16H7z', 'M14 4h3v16h-3z'],
   stop: ['M6 6h12v12H6z'],
+  zap: ['M13 2 3 14h9l-1 8 10-12h-9l1-8z'],
   refresh: ['M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8', 'M21 3v5h-5', 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16', 'M8 16H3v5'],
   check: ['M20 6 9 17l-5-5'],
   trash: ['M3 6h18', 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'],
@@ -420,4 +421,33 @@ export class TempAudioStore {
     this.urls.clear();
     this.stopStreams();
   }
+}
+
+/* ---------- word lists (Slice game) ---------- */
+
+/**
+ * Turns pasted / typed text (or an array) into a clean list of single words.
+ * Keeps letters and inner apostrophes only; 4 to 24 letters; no duplicates; at most `max`.
+ * Returns { words, dropped: { short, invalid, duplicate, extra } } so the caller can say what was removed.
+ */
+export function cleanWordList(input, opts) {
+  const max = (opts && opts.max) || 200;
+  const raw = Array.isArray(input) ? input : String(input || '').split(/[\s,;]+/);
+  const seen = new Set();
+  const words = [];
+  const dropped = { short: 0, invalid: 0, duplicate: 0, extra: 0 };
+  for (const item of raw) {
+    let w = String(item).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2018\u2019\u02BC]/g, "'").toLowerCase();
+    w = w.replace(/^[^a-z]+|[^a-z]+$/g, '');
+    if (!w) continue;
+    if (!/^[a-z]+(?:'[a-z]+)*$/.test(w)) { dropped.invalid++; continue; }
+    const letters = w.replace(/'/g, '').length;
+    if (letters < 4) { dropped.short++; continue; }
+    if (letters > 24) { dropped.invalid++; continue; }
+    if (seen.has(w)) { dropped.duplicate++; continue; }
+    if (words.length >= max) { dropped.extra++; continue; }
+    seen.add(w);
+    words.push(w);
+  }
+  return { words: words, dropped: dropped };
 }

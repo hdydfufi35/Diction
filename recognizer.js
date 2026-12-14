@@ -49,12 +49,13 @@ export class Deduper {
 }
 
 /**
- * opts: { lang, onWords(words), onStatus('listening'|'reconnecting'|'paused'), onError(name), onGiveUp() }
+ * opts: { lang, revise (true = pass words on at once and again if they change), onWords(words), onStatus('listening'|'reconnecting'|'paused'), onError(name), onGiveUp() }
  * returns { start(), pause(), destroy() }
  */
 export function createRecognizer(opts) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const dd = new Deduper();
+  const lastToks = new Map();
   let rec = null, active = false, timer = null, consec = 0;
 
   function status(s) { if (opts.onStatus) opts.onStatus(s); }
@@ -74,12 +75,20 @@ export function createRecognizer(opts) {
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
-    rec.onstart = function () { dd.reset(); status('listening'); };
+    rec.onstart = function () { dd.reset(); lastToks.clear(); status('listening'); };
     rec.onresult = function (e) {
       consec = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
-        emit(dd.push(i, normalizeSpoken((r[0] && r[0].transcript) || ''), !!r.isFinal));
+        const toks = normalizeSpoken((r[0] && r[0].transcript) || '');
+        if (opts.revise) {
+          // Single-word use: pass on every word immediately, again if the engine changes its mind.
+          const prev = lastToks.get(i) || [];
+          lastToks.set(i, toks);
+          emit(toks.filter(function (t, j) { return prev[j] !== t; }));
+        } else {
+          emit(dd.push(i, toks, !!r.isFinal));
+        }
       }
     };
     rec.onerror = function (e) {

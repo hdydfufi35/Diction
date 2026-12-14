@@ -156,3 +156,31 @@ export function pickPrompt(index) {
   const i = ((index % speakPrompts.length) + speakPrompts.length) % speakPrompts.length;
   return speakPrompts[i];
 }
+
+/* Slice game: word packs (all lowercase, 4+ letters) */
+export const wordPacks = deepFreeze([
+  {
+    id: 'starter-words-everyday', title: 'Everyday words', words: [
+      'morning', 'breakfast', 'kitchen', 'window', 'garden', 'mobile', 'charger', 'battery', 'traffic', 'station',
+      'ticket', 'journey', 'holiday', 'weekend', 'evening', 'medicine', 'doctor', 'hospital', 'pharmacy', 'delivery',
+      'payment', 'balance', 'account', 'meeting', 'project', 'deadline', 'manager', 'client', 'report', 'email',
+      'message', 'internet', 'network', 'password', 'camera', 'picture', 'music', 'movie', 'dinner', 'mirror'
+    ]
+  },
+  {
+    id: 'starter-words-tricky', title: 'Tricky words', words: [
+      'comfortable', 'vegetable', 'february', 'wednesday', 'schedule', 'specific', 'particular', 'necessary', 'library', 'literature',
+      'temperature', 'interesting', 'chocolate', 'business', 'government', 'environment', 'equipment', 'available', 'probably', 'recipe',
+      'receipt', 'clothes', 'three', 'thought', 'through', 'although', 'enough', 'laughter', 'daughter', 'honest',
+      'answer', 'island', 'castle', 'listen', 'whistle', 'mortgage', 'sandwich', 'stomach', 'restaurant', 'jewellery'
+    ]
+  },
+  {
+    id: 'starter-words-long', title: 'Long words', words: [
+      'responsibility', 'communication', 'opportunity', 'unfortunately', 'accommodation', 'administration', 'appreciation', 'congratulations',
+      'determination', 'entertainment', 'environmental', 'extraordinary', 'imagination', 'independent', 'information', 'international',
+      'organization', 'performance', 'professional', 'qualification', 'relationship', 'representative', 'significant', 'transportation',
+      'understanding', 'university', 'unbelievable', 'characteristic', 'pronunciation', 'vocabulary'
+    ]
+  }
+]);

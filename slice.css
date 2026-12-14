@@ -1,0 +1,43 @@
+/* Diction - slice.css : Slice tab (functional styles only; UI polish comes later) */
+
+.slice-screen { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.slice-screen .pill-row { border-bottom: 0; }
+.slice-body { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 16px; }
+.slice-card { display: flex; flex-direction: column; gap: 16px; }
+.slice-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.slice-card-title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.slice-card-count { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.slice-rule { height: 1px; background: var(--line); border: 0; margin: 0; }
+.slice-hint, .slice-offline { margin: 0; }
+.slice-offline { text-align: center; }
+
+.slice-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.slice-hud { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.slice-score { font-size: 14px; font-weight: 600; white-space: pre; }
+.slice-heard { display: flex; align-items: center; gap: 10px; min-height: 24px; }
+.slice-heard-text { flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.slice-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.slice-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 72px; font-weight: 600; color: var(--accent); pointer-events: none; }
+.slice-word {
+  position: absolute; top: 0; left: 50%; transform: translate(-50%, 0);
+  padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  color: var(--text); font-weight: 600; white-space: nowrap; will-change: transform;
+}
+.slice-word.is-short { font-size: 30px; }
+.slice-word.is-mid { font-size: 26px; }
+.slice-word.is-long { font-size: 20px; }
+.slice-word.is-cut { color: var(--ok); border-color: var(--ok); text-decoration: line-through; opacity: 0; transition: opacity 0.3s ease-out; }
+.slice-word.is-miss { color: var(--bad); border-color: var(--bad); opacity: 0; transition: opacity 0.3s ease-out; }
+
+.slice-stats { border: 1px solid var(--line); border-radius: var(--radius); background: var(--canvas); }
+.slice-stats .stat { padding: 14px 8px; }
+.slice-stats .stat-value { font-size: 22px; }
+.slice-miss { display: flex; align-items: center; gap: 12px; }
+.slice-miss-heard { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.field { display: flex; flex-direction: column; gap: 8px; }
+.result-summary { margin: 0; font-size: 14px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .slice-word.is-cut, .slice-word.is-miss { transition: none; }
+}

@@ -2,7 +2,7 @@
  * Boot, 4-tab routing, bottom sheets, toasts, Android back-swipe state machine,
  * session pause/resume (back swipe + app in background), wake lock, settings, backup.
  *
- * MODULE CONTRACT (shadowing.js, teleprompter.js, speak60.js, log.js):
+ * MODULE CONTRACT (shadowing.js, teleprompter.js, slice.js, log.js):
  *   export async function mount(container, ctx) { ... }   // build UI inside container
  *   export function unmount() { ... }                       // stop timers, mic, TTS, listeners
  * ctx = { storage, starter, utils, settings, audio, env, ui }
@@ -25,7 +25,7 @@ const APP_VERSION = '1.0.0 (part 2)';
 const TABS = [
   { id: 'shadow', label: 'Shadow', icon: 'headphones', module: './shadowing.js', css: './shadowing.css' },
   { id: 'read', label: 'Read', icon: 'book', module: './teleprompter.js', css: './teleprompter.css' },
-  { id: 'speak', label: 'Speak', icon: 'mic', module: './speak60.js', css: './speak60.css' },
+  { id: 'slice', label: 'Slice', icon: 'zap', module: './slice.js', css: './slice.css' },
   { id: 'log', label: 'Log', icon: 'list', module: './log.js', css: './log.css' }
 ];
 

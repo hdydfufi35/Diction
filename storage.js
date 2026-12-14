@@ -3,7 +3,7 @@
  * implementation (Phase 2) can replace this file without changing any caller.
  *
  * Public API
- *   getParagraphs(type?)            -> paragraphs (newest first), type: 'teleprompter' | 'shadowing'
+ *   getParagraphs(type?)            -> paragraphs (newest first), type: 'teleprompter' | 'shadowing' | 'words'
  *   saveParagraph({title,text,type,sentences?}) -> saved paragraph (id/createdAt added)
  *   renameParagraph(id, title) / deleteParagraph(id)
  *   saveSession(session, extra?)    -> { session, stats }
@@ -16,7 +16,7 @@
  *   isPersistent() -> false if the browser blocks localStorage (data then lives in memory only)
  */
 
-import { uid, localDateStr, shiftDate, sanitizeWordKey, splitSentences } from './utils.js';
+import { uid, localDateStr, shiftDate, sanitizeWordKey, splitSentences, cleanWordList } from './utils.js';
 
 const KEYS = {
   paragraphs: 'diction:v1:paragraphs',
@@ -24,8 +24,8 @@ const KEYS = {
   weakWords: 'diction:v1:weakWords',
   stats: 'diction:v1:stats'
 };
-const MODES = ['shadow', 'teleprompter', 'speak60'];
-const TYPES = ['teleprompter', 'shadowing'];
+const MODES = ['shadow', 'teleprompter', 'slice'];
+const TYPES = ['teleprompter', 'shadowing', 'words'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
@@ -144,6 +144,14 @@ function cleanParagraph(p) {
   const type = TYPES.indexOf(p.type) >= 0 ? p.type : 'teleprompter';
   let sentences = strList(p.sentences, 400, 600);
   if (type === 'shadowing' && sentences.length === 0) sentences = splitSentences(text).slice(0, 400);
+  if (type === 'words') {                    // a word list for the Slice game: one clean word per line
+    const list = cleanWordList(text).words;
+    if (!list.length) return null;
+    return {
+      schemaVersion: 1, id: str(p.id, 64) || uid('p'), title: title, text: list.join('\n'), sentences: [],
+      type: 'words', createdAt: num(p.createdAt, 0, 8.64e15, Date.now())
+    };
+  }
   return {
     schemaVersion: 1,
     id: str(p.id, 64) || uid('p'),

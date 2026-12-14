@@ -12,10 +12,8 @@
 .slice-offline { text-align: center; }
 
 .slice-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
-.slice-hud { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.slice-hud { flex: none; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .slice-score { font-size: 14px; font-weight: 600; white-space: pre; }
-.slice-heard { display: flex; align-items: center; gap: 10px; min-height: 24px; }
-.slice-heard-text { flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .slice-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .slice-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 72px; font-weight: 600; color: var(--accent); pointer-events: none; }
@@ -33,8 +31,6 @@
 .slice-stats { border: 1px solid var(--line); border-radius: var(--radius); background: var(--canvas); }
 .slice-stats .stat { padding: 14px 8px; }
 .slice-stats .stat-value { font-size: 22px; }
-.slice-miss { display: flex; align-items: center; gap: 12px; }
-.slice-miss-heard { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .field { display: flex; flex-direction: column; gap: 8px; }
 .result-summary { margin: 0; font-size: 14px; color: var(--muted); }
 

@@ -208,7 +208,7 @@ function startReading() {
     matcher: new Matcher(tokens, { acceptHomophones: C.settings.acceptHomophones }),
     sw: new utils.Stopwatch(), spoken: 0, transcript: [],
     paused: false, ended: false, lastActivity: performance.now(),
-    rec: null, watch: null, doneTimer: null, spans: [], scroll: null, ui: null, lit: -1, heard: []
+    rec: null, watch: null, doneTimer: null, spans: [], scroll: null, ui: null, lit: -1
   };
   renderActive();
   S.sw.start();
@@ -236,14 +236,12 @@ function renderActive() {
   scroll.style.setProperty('--read-size', C.settings.fontSize + 'px');
   const finishBtn = h('button', { class: 'btn btn-block', type: 'button', on: { click: function () { endSession(true); } } }, 'Finish Session');
 
-  const heardText = h('span', { class: 'read-heard-text' }, '-');
   root.appendChild(h('div', { class: 'read-screen' },
     h('div', { class: 'read-bar' }, pill, pauseBtn),
-    h('div', { class: 'read-heard' }, h('span', { class: 'caps' }, 'Heard'), heardText),
     scroll,
     h('div', { class: 'dock' }, finishBtn)));
   C.ui.setActions([]);
-  S.spans = text.spans; S.scroll = scroll; S.ui = { pill: pill, pillText: pillText, heard: heardText };
+  S.spans = text.spans; S.scroll = scroll; S.ui = { pill: pill, pillText: pillText };
 }
 
 function setStatus(state) {
@@ -290,9 +288,7 @@ function onWords(words) {
   if (!S || S.ended || S.paused) return;
   const wasLast = S.matcher.index >= S.tokens.length - 1;
   S.spoken += words.length;
-  for (const w of words) { S.transcript.push(w); S.heard.push(w); }
-  if (S.heard.length > 8) S.heard.splice(0, S.heard.length - 8);
-  if (S.ui && S.ui.heard) S.ui.heard.textContent = S.heard.join(' ');
+  for (const w of words) S.transcript.push(w);
   const changed = S.matcher.feed(words);
   S.lastActivity = performance.now();
   refresh(changed);
@@ -416,11 +412,8 @@ function openResultSheet() {
   sheet = C.ui.openSheet({
     title: 'Review Missed Words',
     body: h('div', { class: 'stack', style: { gap: '16px' } },
-      h('div', { class: 'stat-strip read-stats' }, stat(res.accuracy + '%', 'Word match'), stat(res.wpm, 'WPM'), stat(res.spoken, 'Words heard')),
+      h('div', { class: 'stat-strip read-stats' }, stat(res.accuracy + '%', 'Word match'), stat(res.wpm, 'WPM'), stat(res.spoken, 'Words')),
       missedBlock,
-      h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'What the app heard'),
-        h('p', { class: 'read-transcript' }, res.transcript || '-'),
-        h('p', { class: 'footnote', style: { margin: '0' } }, 'If a word is red but you said it, compare here: the app may have heard it differently.')),
       h('p', { class: 'footnote', style: { margin: '0' } }, 'Word Match is an estimate from speech-to-text, not a pronunciation grade.')),
     footer: [saveBtn],
     onClose: function () { cancelSpeech(); R = null; }

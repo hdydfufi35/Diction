@@ -3,7 +3,7 @@
  * The mic is closed while the voice speaks and fully released before the next sentence.
  */
 
-import { speakAsync, cancelSpeech, ttsSupported, listClearVoices, whenVoicesReady, getMicStream, stopStream, startRecorder, isMicDenied, recorderSupported, boostPlayer, EndOfSpeech, watchLevel } from './speech.js';
+import { speakAsync, cancelSpeech, ttsSupported, listVoices, whenVoicesReady, getMicStream, stopStream, startRecorder, isMicDenied, recorderSupported, boostPlayer, EndOfSpeech, watchLevel } from './speech.js';
 
 /** Timing knobs (exported so tests can shorten them). */
 export const TIMING = {
@@ -580,8 +580,13 @@ function openAddText() {
 
 async function openVoicePicker() {
   await whenVoicesReady();
-  const found = listClearVoices(4);
-  const voices = found.voices;
+  // Every English voice on the phone, online (clearer) ones first, so anyone can pick what suits them.
+  const pref = ['en-US', 'en-GB', 'en-IN'];
+  const rank = function (v) { const i = pref.indexOf(v.lang.replace('_', '-')); return i < 0 ? 9 : i; };
+  const voices = listVoices().slice().sort(function (a, b) {
+    return (a.local === b.local ? 0 : (a.local ? 1 : -1)) || rank(a) - rank(b) || a.name.localeCompare(b.name);
+  });
+  const onlineFound = voices.some(function (v) { return !v.local; });
   const list = h('div', { class: 'stack', style: { gap: '8px' } });
   const sheetRef = { api: null };
 
@@ -601,13 +606,13 @@ async function openVoicePicker() {
     list.appendChild(h('div', { class: 'voice-line' }, selectBtn, testBtn));
   }
 
-  addRow('Automatic', found.onlineFound ? 'Clearest online voice' : 'Phone default voice', '');
-  voices.forEach(function (v) { addRow(v.name, v.lang + ' - online, clearer', v.name); });
+  addRow('Automatic', onlineFound ? 'Clearest online voice' : 'Best voice on this phone', '');
+  voices.forEach(function (v) { addRow(v.name, v.lang + (v.local ? ' - on this phone, works offline' : ' - online, clearer'), v.name); });
 
   const body = h('div', { class: 'stack', style: { gap: '16px' } },
-    h('p', { class: 'footnote', style: { margin: '0' } }, found.onlineFound
-      ? 'Online voices need internet and sound clearer. Tap the speaker to hear one, tap the name to use it.'
-      : 'No online voices were found on this phone, so the phone default voice is used. To get clearer voices: Android Settings > search "Text-to-speech output" > Speech Services by Google > install the English voices, then reopen Diction.'),
+    h('p', { class: 'footnote', style: { margin: '0' } }, onlineFound
+      ? 'Online voices need internet and usually sound clearer. Tap the speaker to hear a voice, tap the name to use it.'
+      : 'Tap the speaker to hear a voice, tap the name to use it. For clearer voices: Android Settings > search "Text-to-speech output" > Speech Services by Google > install the English voices, then reopen Diction.'),
     list);
   sheetRef.api = C.ui.openSheet({ title: 'Choose voice', body: body, onClose: function () { cancelSpeech(); } });
 }

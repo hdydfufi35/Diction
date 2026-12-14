@@ -3,7 +3,7 @@
  * counts as missed; missed words are listed at the end and feed the Weak Words bank.
  *
  * Fixed rules (nothing changes mid-round):
- *  - A round is a fixed number of words (15, or fewer if the list is shorter). It always ends.
+ *  - A round is a fixed set of words: 15 random ones from a starter pack, or EVERY word of your own list. It always ends.
  *  - Speed only sets how many words are on screen at once and how long each one stays.
  *  - Time is measured with one monotonic clock that stops while the game is paused.
  *  - One microphone user only: speech recognition. Needs internet, like the Read tab.
@@ -19,7 +19,7 @@ export const SPEEDS = {
   medium: { label: 'Medium', visible: 2, lifeMs: 8000 },
   fast: { label: 'Fast', visible: 3, lifeMs: 6000 }
 };
-export const ROUND_SIZE = 15;
+export const ROUND_SIZE = 15;   // starter packs only; your own lists and weak words are played in full
 export const MIN_WORDS = 5;
 
 let C = null, root = null, utils = null;
@@ -76,7 +76,7 @@ async function loadPacks() {
 
 function currentPack() { return packs.find(function (p) { return p.id === selectedId; }) || packs[0]; }
 function canListen() { return navigator.onLine !== false && recognitionSupported(); }
-function roundSize(pack) { return Math.min(ROUND_SIZE, pack.words.length); }
+function roundSize(pack) { return pack.kind === 'starter' ? Math.min(ROUND_SIZE, pack.words.length) : pack.words.length; }
 
 function shuffle(list) {
   const a = list.slice();
@@ -228,7 +228,7 @@ function startRound(opts) {
     queue: words.slice(), total: words.length, live: [], lanes: new Set(),
     cuts: [], misses: new Map(), streak: 0, best: 0,
     sw: new utils.Stopwatch(), paused: false, ended: false, playing: false,
-    lastSpawn: -1e9, heard: [], heardLog: [], rec: null, tick: null, endTimer: null, countToken: 0, ui: null
+    lastSpawn: -1e9, rec: null, tick: null, endTimer: null, countToken: 0, ui: null
   };
   renderStage();
   S.rec = createRecognizer({
@@ -249,18 +249,17 @@ function renderStage() {
   const pill = h('span', { class: 'status-pill', 'data-state': 'listening', role: 'status' }, dot, pillText);
   const pauseBtn = h('button', { class: 'btn btn-sm', type: 'button', on: { click: function () { C.ui.session.pause(); } } }, icon('pause', { size: 16 }), 'Pause');
   const score = h('span', { class: 'slice-score tabular' }, '');
-  const heardText = h('span', { class: 'slice-heard-text' }, '-');
   const count = h('div', { class: 'slice-count', 'aria-live': 'polite' }, '');
   const stage = h('div', { class: 'slice-stage' }, count);
   const finishBtn = h('button', { class: 'btn btn-block', type: 'button', on: { click: function () { endRound(true); } } }, 'Finish');
 
   root.appendChild(h('div', { class: 'slice-screen' },
     h('div', { class: 'slice-bar' }, pill, pauseBtn),
-    h('div', { class: 'slice-hud' }, score, h('div', { class: 'slice-heard' }, h('span', { class: 'caps' }, 'Heard'), heardText)),
+    h('div', { class: 'slice-hud' }, score),
     stage,
     h('div', { class: 'dock' }, finishBtn)));
   C.ui.setActions([]);
-  S.ui = { pill: pill, pillText: pillText, score: score, heard: heardText, stage: stage, count: count };
+  S.ui = { pill: pill, pillText: pillText, score: score, stage: stage, count: count };
   updateScore();
 }
 
@@ -324,8 +323,16 @@ function spawn(t) {
   const life = lifeMs();
   let anim = null;
   if (typeof el.animate === 'function') {
-    const dist = Math.max(0, stageH - (el.offsetHeight || 0) - 8);
-    anim = el.animate([{ transform: 'translate(-50%, 0)' }, { transform: 'translate(-50%, ' + dist + 'px)' }], { duration: life, fill: 'forwards', easing: 'linear' });
+    // Fruit-toss arc: launched from below the bottom edge, rises to a peak, then falls back out at the bottom.
+    const below = stageH + 12;
+    const peak = Math.max(0, stageH * (0.08 + Math.random() * 0.14));
+    const drift = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 22);
+    const at = function (dx, y) { return 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), ' + Math.round(y) + 'px)'; };
+    anim = el.animate([
+      { transform: at(-drift, below), offset: 0, easing: 'cubic-bezier(0.2, 0.8, 0.4, 1)' },
+      { transform: at(0, peak), offset: 0.42, easing: 'cubic-bezier(0.55, 0, 0.9, 0.45)' },
+      { transform: at(drift, below), offset: 1 }
+    ], { duration: life, fill: 'forwards' });
   }
   const word = { text: text, norm: utils.normalizeSpoken(text).join(''), lane: lane, el: el, anim: anim, bornAt: t, expireAt: t + life };
   S.live.push(word);
@@ -355,11 +362,7 @@ function cutWord(w) {
 
 function missWord(w) {
   release(w);
-  const heard = [];
-  S.heardLog.forEach(function (e) {
-    if (e.at >= w.bornAt - 300 && e.at <= w.expireAt + 200 && e.word !== w.norm && heard.indexOf(e.word) < 0) heard.push(e.word);
-  });
-  S.misses.set(w.text, { heard: heard.slice(-3) });
+  S.misses.set(w.text, {});
   S.streak = 0;
   fadeOut(w, 'is-miss');
   updateScore();
@@ -367,11 +370,6 @@ function missWord(w) {
 
 function onWords(words) {
   if (!S || S.ended || S.paused || !S.playing) return;
-  const t = now();
-  words.forEach(function (x) { S.heardLog.push({ at: t, word: x }); S.heard.push(x); });
-  if (S.heardLog.length > 80) S.heardLog.splice(0, S.heardLog.length - 80);
-  if (S.heard.length > 6) S.heard.splice(0, S.heard.length - 6);
-  S.ui.heard.textContent = S.heard.join(' ');
   S.live.slice().forEach(function (w) { if (heardTarget(w.norm, words)) cutWord(w); });
 }
 
@@ -438,12 +436,10 @@ function openResultSheet() {
   const stat = function (value, label) {
     return h('div', { class: 'stat' }, h('span', { class: 'stat-value' }, String(value)), h('span', { class: 'stat-label' }, label));
   };
-  const list = h('div', { class: 'stack', style: { gap: '8px' } });
+  const list = h('div', { class: 'chip-row' });
   res.misses.forEach(function (info, word) {
-    list.appendChild(h('div', { class: 'slice-miss' },
-      h('button', { class: 'chip', type: 'button', 'aria-label': 'Hear the word ' + word,
-        on: { click: function () { speakAsync(word, { rate: 0.7, voiceName: voiceName }); } } }, word),
-      h('span', { class: 'slice-miss-heard' }, info.heard.length ? 'heard: ' + info.heard.join(', ') : 'heard: nothing clear')));
+    list.appendChild(h('button', { class: 'chip', type: 'button', 'aria-label': 'Hear the word ' + word,
+      on: { click: function () { speakAsync(word, { rate: 0.7, voiceName: voiceName }); } } }, word));
   });
   const missedBlock = res.misses.size
     ? h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Missed words'), list,
@@ -494,7 +490,7 @@ function openResultSheet() {
     body: h('div', { class: 'stack', style: { gap: '16px' } },
       h('div', { class: 'stat-strip slice-stats' }, stat(res.cuts.length + '/' + res.resolved, 'Cut'), stat(res.accuracy + '%', 'Accuracy'), stat(res.best, 'Best streak')),
       missedBlock,
-      h('p', { class: 'footnote', style: { margin: '0' } }, 'Cut means the app heard the word clearly. If a word was missed but you said it, check what the app heard above.')),
+      h('p', { class: 'footnote', style: { margin: '0' } }, 'Missed words are added to My weak words when you save, so you can practise them here.')),
     footer: [againBtn, saveBtn],
     onClose: function () { cancelSpeech(); R = null; }
   });

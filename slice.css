@@ -19,12 +19,17 @@
 .slice-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 72px; font-weight: 600; color: var(--accent); pointer-events: none; }
 .slice-word {
   position: absolute; top: 0; left: 50%; transform: translate(-50%, 0);
-  padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
-  color: var(--text); font-weight: 600; white-space: nowrap; will-change: transform;
+  width: max-content; max-width: none;            /* the capsule is exactly as wide as the word */
+  padding: 8px 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  color: var(--text); font-size: 24px; font-weight: 600; line-height: 1.2; white-space: nowrap; will-change: transform, opacity;
 }
-.slice-word.is-short { font-size: 30px; }
-.slice-word.is-mid { font-size: 26px; }
-.slice-word.is-long { font-size: 20px; }
+/* cut: the word turns green, is struck through and melts away; miss: it turns red and fades */
+.slice-word.is-cut {
+  color: var(--ok); border-color: var(--ok); text-decoration: line-through; text-decoration-thickness: 2px;
+  scale: 1.1; opacity: 0;
+  transition: color 0.1s, border-color 0.1s, scale 0.4s ease-out 0.1s, opacity 0.3s ease-out 0.15s;
+}
+.slice-word.is-miss { color: var(--bad); border-color: var(--bad); opacity: 0; transition: color 0.1s, border-color 0.1s, opacity 0.4s ease-out 0.1s; }
 
 .slice-stats { border: 1px solid var(--line); border-radius: var(--radius); background: var(--canvas); }
 .slice-stats .stat { padding: 14px 8px; }

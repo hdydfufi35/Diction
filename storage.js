@@ -44,7 +44,7 @@ const ls = (function () {
 
 const DEFAULT_STATS = {
   schemaVersion: 1, currentStreak: 0, longestStreak: 0, lastPracticeDate: '',
-  totalSessions: 0, fontSize: 25, acceptHomophones: true, voiceName: ''
+  totalSessions: 0, fontSize: 25, acceptHomophones: true, voiceName: '', sliceSpeed: '1', sliceCount: 2
 };
 
 let mem = null;
@@ -211,7 +211,9 @@ function cleanStats(s) {
     totalSessions: num(o.totalSessions, 0, 1e7, 0),
     fontSize: num(o.fontSize, 16, 40, 25),
     acceptHomophones: o.acceptHomophones !== false,
-    voiceName: str(o.voiceName, 120)
+    voiceName: str(o.voiceName, 120),
+    sliceSpeed: ['1', '1.5', '2'].indexOf(o.sliceSpeed) >= 0 ? o.sliceSpeed : '1',
+    sliceCount: [1, 2, 3, 4].indexOf(o.sliceCount) >= 0 ? o.sliceCount : 2
   };
 }
 
@@ -373,6 +375,8 @@ export async function saveSettings(patch) {
     }
     if (patch && typeof patch.acceptHomophones === 'boolean') db.stats.acceptHomophones = patch.acceptHomophones;
     if (patch && typeof patch.voiceName === 'string') db.stats.voiceName = patch.voiceName.slice(0, 120);
+    if (patch && ['1', '1.5', '2'].indexOf(patch.sliceSpeed) >= 0) db.stats.sliceSpeed = patch.sliceSpeed;
+    if (patch && [1, 2, 3, 4].indexOf(patch.sliceCount) >= 0) db.stats.sliceCount = patch.sliceCount;
   });
 }
 

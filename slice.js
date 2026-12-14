@@ -3,8 +3,8 @@
  * counts as missed; missed words are listed at the end and feed the Weak Words bank.
  *
  * Fixed rules (nothing changes mid-round):
- *  - A round is a fixed set of words: 15 random ones from a starter pack, or EVERY word of your own list. It always ends.
- *  - Words come one at a time. Speed only sets how long a word takes to fall.
+ *  - A round plays EVERY word of the chosen list, once each, in random order. It always ends.
+ *  - You choose the drop speed (1x / 1.5x / 2x) and how many words fall together (1 to 4). Nothing changes mid-round.
  *  - Time is measured with one monotonic clock that stops while the game is paused.
  *  - One microphone user only: speech recognition. Needs internet, like the Read tab.
  */
@@ -13,20 +13,24 @@ import { createRecognizer, recognitionSupported } from './recognizer.js';
 import { speakAsync, cancelSpeech } from './speech.js';
 
 /** Exported so tests can shorten them. */
-export const TIMING = { countdownMs: 3000, lifeScale: 1, spawnGapMs: 700, endDelayMs: 500, tickMs: 50, fadeMs: 350, fadeInMs: 350 };
+export const TIMING = { countdownMs: 3000, lifeScale: 1, gapFactor: 0.5, minGapMs: 300, resolveGapMs: 500, endDelayMs: 500, tickMs: 50, fadeMs: 400, fadeInMs: 250 };
+/** Drop speed: time a word takes to fall from the top to the bottom. 1x is the slowest option. */
 export const SPEEDS = {
-  slow: { label: 'Slow', visible: 1, lifeMs: 10000 },
-  medium: { label: 'Medium', visible: 1, lifeMs: 8000 },
-  fast: { label: 'Fast', visible: 1, lifeMs: 6000 }
+  '1': { label: '1x', lifeMs: 6000 },
+  '1.5': { label: '1.5x', lifeMs: 4000 },
+  '2': { label: '2x', lifeMs: 3000 }
 };
-export const ROUND_SIZE = 15;   // starter packs only; your own lists and weak words are played in full
+export const SPEED_ORDER = ['1', '1.5', '2'];   // object keys like '1.5' do not keep their order, so list it
+/** How many words can be on screen together. */
+export const COUNTS = [1, 2, 3, 4];
 export const MIN_WORDS = 5;
 
 let C = null, root = null, utils = null;
 let h, icon, clear, append;
 let packs = [];
 let selectedId = null;       // survives tab switches
-let speedKey = 'medium';     // survives tab switches
+let speedKey = '1';          // remembered (settings)
+let wordsAtOnce = 2;         // remembered (settings)
 let voiceName = '';
 let S = null;                // active round
 let R = null;                // finished round waiting in the result sheet
@@ -37,7 +41,12 @@ let offNet = null;
 export async function mount(container, ctx) {
   C = ctx; root = container; utils = ctx.utils;
   h = utils.h; icon = utils.icon; clear = utils.clear; append = utils.append;
-  try { voiceName = (await ctx.storage.getStats()).voiceName || ''; } catch (e) { voiceName = ''; }
+  try {
+    const st = await ctx.storage.getStats();
+    voiceName = st.voiceName || '';
+    if (SPEEDS[st.sliceSpeed]) speedKey = st.sliceSpeed;
+    if (COUNTS.indexOf(st.sliceCount) >= 0) wordsAtOnce = st.sliceCount;
+  } catch (e) { voiceName = ''; }
   const onNet = function () { if (!S && root) renderIdle(); };
   window.addEventListener('online', onNet);
   window.addEventListener('offline', onNet);
@@ -76,7 +85,7 @@ async function loadPacks() {
 
 function currentPack() { return packs.find(function (p) { return p.id === selectedId; }) || packs[0]; }
 function canListen() { return navigator.onLine !== false && recognitionSupported(); }
-function roundSize(pack) { return pack.kind === 'starter' ? Math.min(ROUND_SIZE, pack.words.length) : pack.words.length; }
+function roundSize(pack) { return pack.words.length; }
 
 function shuffle(list) {
   const a = list.slice();
@@ -120,12 +129,19 @@ function renderIdle() {
       : 'Add at least ' + MIN_WORDS + ' words with the + button.');
   }
 
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Speed' });
-  Object.keys(SPEEDS).forEach(function (k) {
-    seg.appendChild(h('button', {
+  const speedSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Drop speed' });
+  SPEED_ORDER.forEach(function (k) {
+    speedSeg.appendChild(h('button', {
       class: 'seg-btn', type: 'button', 'aria-pressed': String(k === speedKey),
-      on: { click: function () { speedKey = k; renderIdle(); } }
+      on: { click: function () { speedKey = k; renderIdle(); C.storage.saveSettings({ sliceSpeed: k }).catch(function () { /* not critical */ }); } }
     }, SPEEDS[k].label));
+  });
+  const countSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Words at once' });
+  COUNTS.forEach(function (n) {
+    countSeg.appendChild(h('button', {
+      class: 'seg-btn', type: 'button', 'aria-pressed': String(n === wordsAtOnce),
+      on: { click: function () { wordsAtOnce = n; renderIdle(); C.storage.saveSettings({ sliceCount: n }).catch(function () { /* not critical */ }); } }
+    }, String(n)));
   });
 
   const card = h('div', { class: 'card slice-card' },
@@ -135,9 +151,10 @@ function renderIdle() {
     preview,
     hint,
     h('hr', { class: 'slice-rule' }),
-    h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Speed'), seg,
+    h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Drop speed'), speedSeg),
+    h('div', { class: 'stack', style: { gap: '8px' } }, h('span', { class: 'caps' }, 'Words at once'), countSeg,
       h('p', { class: 'footnote', style: { margin: '0' } },
-        roundSize(pack) + ' words - one at a time - ' + (speed.lifeMs / 1000) + ' seconds each')));
+        roundSize(pack) + ' words - ' + wordsAtOnce + ' at a time - ' + (speed.lifeMs / 1000) + ' seconds to fall')));
 
   const listen = canListen();
   const startBtn = h('button', { class: 'btn btn-primary btn-block', type: 'button', id: 'sliceStart', on: { click: function () { startRound(); } } }, 'Start');
@@ -217,18 +234,18 @@ function now() { return S.sw.elapsedMs(); }
 
 function startRound(opts) {
   const pack = (opts && opts.pack) || currentPack();
-  const words = (opts && opts.words) || shuffle(pack.words).slice(0, roundSize(pack));
+  const words = (opts && opts.words) || shuffle(pack.words);
   if (!canListen() || !words.length) return;
   if (!opts && pack.words.length < MIN_WORDS) return;
 
   R = null;
   C.ui.session.enter({ pause: onPause, resume: onResume });
   S = {
-    pack: { id: pack.id, title: pack.title }, speedKey: speedKey, speed: SPEEDS[speedKey],
+    pack: { id: pack.id, title: pack.title }, speedKey: speedKey, speed: SPEEDS[speedKey], visible: wordsAtOnce,
     queue: words.slice(), total: words.length, live: [],
     cuts: [], misses: new Map(), streak: 0, best: 0,
     sw: new utils.Stopwatch(), paused: false, ended: false, playing: false,
-    lastResolve: -1e9, rec: null, tick: null, endTimer: null, countToken: 0, ui: null
+    lastSpawn: -1e9, lastResolve: -1e9, rec: null, tick: null, endTimer: null, countToken: 0, ui: null
   };
   renderStage();
   S.rec = createRecognizer({
@@ -295,7 +312,9 @@ function tick() {
   if (!S || S.ended || S.paused || !S.playing) return;
   const t = now();
   S.live.slice().forEach(function (w) { if (t >= w.expireAt) missWord(w); });
-  while (S.live.length < S.speed.visible && S.queue.length && t - S.lastResolve >= TIMING.spawnGapMs) spawn(t);
+  // New words come at an even rhythm (a fall time divided by how many fall together), so words never bunch up.
+  const gap = Math.max(TIMING.minGapMs, lifeMs() / S.visible * TIMING.gapFactor);
+  while (S.live.length < S.visible && S.queue.length && t - S.lastSpawn >= gap && t - S.lastResolve >= TIMING.resolveGapMs) spawn(t);
   if (!S.queue.length && !S.live.length && !S.endTimer) {
     const st = S;
     S.endTimer = setTimeout(function () { if (S === st && !st.ended) endRound(false); }, TIMING.endDelayMs);
@@ -304,30 +323,33 @@ function tick() {
 
 function spawn(t) {
   const text = S.queue.shift();
-  const el = h('span', { class: 'slice-word ' + (text.length > 11 ? 'is-long' : (text.length > 7 ? 'is-mid' : 'is-short')) }, text);
+  const el = h('span', { class: 'slice-word' }, text);
   S.ui.stage.appendChild(el);
+  S.lastSpawn = t;
 
-  // A random spot (kept away from the edges); the word falls straight down from there.
+  // Pick the spot (away from the edges) that is farthest from the words already falling.
   const stageW = S.ui.stage.clientWidth, stageH = S.ui.stage.clientHeight;
   const w = el.offsetWidth || 0;
-  const want = stageW * (0.2 + 0.6 * Math.random());
-  el.style.left = Math.min(Math.max(want, w / 2 + 12), Math.max(w / 2 + 12, stageW - w / 2 - 12)) + 'px';
+  const lo = w / 2 + 12, hi = Math.max(lo, stageW - w / 2 - 12);
+  let best = lo + (hi - lo) / 2, bestScore = -1;
+  for (let i = 0; i < 8; i++) {
+    const x = lo + Math.random() * (hi - lo);
+    const score = S.live.length ? Math.min.apply(null, S.live.map(function (o) { return Math.abs(o.x - x); })) : 1;
+    if (score > bestScore) { bestScore = score; best = x; }
+  }
+  el.style.left = best + 'px';
 
   const life = lifeMs();
   const anims = [];
   if (typeof el.animate === 'function') {
     const dist = Math.max(0, stageH - (el.offsetHeight || 0) - 8);
-    // Fall: constant speed with a very soft start, never upwards, never sideways.
-    anims.push(el.animate([
-      { transform: 'translate(-50%, 0px)', offset: 0, easing: 'cubic-bezier(0.4, 0, 1, 1)' },
-      { transform: 'translate(-50%, ' + Math.round(dist * 0.03) + 'px)', offset: 0.06, easing: 'linear' },
-      { transform: 'translate(-50%, ' + Math.round(dist) + 'px)', offset: 1 }
-    ], { duration: life, fill: 'forwards' }));
-    // Fade-in at the top, so the word never "pops" into view.
+    // The fall: straight down at one steady speed.
+    anims.push(el.animate([{ transform: 'translate(-50%, 0px)' }, { transform: 'translate(-50%, ' + Math.round(dist) + 'px)' }],
+      { duration: life, fill: 'forwards', easing: 'linear' }));
+    // A short fade-in so the word does not pop into view.
     anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: Math.min(TIMING.fadeInMs, life * 0.15), easing: 'ease-out' }));
   }
-  const word = { text: text, norm: utils.normalizeSpoken(text).join(''), el: el, anims: anims, bornAt: t, expireAt: t + life };
-  S.live.push(word);
+  S.live.push({ text: text, norm: utils.normalizeSpoken(text).join(''), el: el, x: best, anims: anims, bornAt: t, expireAt: t + life });
 }
 
 function release(w) {
@@ -414,7 +436,7 @@ function endRound(early) {
   if (!resolved) { C.ui.toast(early ? 'Round stopped' : 'Round finished'); return; }
   R = {
     pack: st.pack, speedKey: st.speedKey, cuts: st.cuts, misses: st.misses, best: st.best,
-    total: st.total, seconds: Math.round(st.sw.elapsedSec()),
+    total: st.total, visible: st.visible, seconds: Math.round(st.sw.elapsedSec()),
     accuracy: Math.round(st.cuts.length / resolved * 100), resolved: resolved
   };
   openResultSheet();
@@ -437,8 +459,8 @@ function openResultSheet() {
         h('p', { class: 'footnote', style: { margin: '0' } }, 'Tap a word to hear it slowly.'))
     : h('p', { class: 'result-summary', style: { margin: '0' } }, 'No missed words.');
 
-  const saveBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Save');
-  const againBtn = h('button', { class: 'btn', type: 'button' }, 'Practice missed');
+  const againBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Try missed words');
+  const saveBtn = h('button', { class: res.misses.size ? 'btn' : 'btn btn-primary', type: 'button' }, 'Save');
   if (!res.misses.size) againBtn.hidden = true;
   let sheet = null;
   let saved = false;
@@ -452,7 +474,7 @@ function openResultSheet() {
         mode: 'slice', sourceId: res.pack.id, sourceTitle: res.pack.title,
         localDate: utils.localDateStr(), createdAt: Date.now(),
         durationSec: res.seconds, wordCount: res.resolved, wpm: null, accuracyPct: res.accuracy,
-        transcript: '', missedWords: Array.from(res.misses.keys()), note: 'Speed: ' + SPEEDS[res.speedKey].label
+        transcript: '', missedWords: Array.from(res.misses.keys()), note: 'Speed ' + SPEEDS[res.speedKey].label + ', ' + res.visible + ' at a time'
       }, { missed: missedObj, green: res.cuts });
       saved = true;
       return true;
@@ -481,8 +503,8 @@ function openResultSheet() {
     body: h('div', { class: 'stack', style: { gap: '16px' } },
       h('div', { class: 'stat-strip slice-stats' }, stat(res.cuts.length + '/' + res.resolved, 'Cut'), stat(res.accuracy + '%', 'Accuracy'), stat(res.best, 'Best streak')),
       missedBlock,
-      h('p', { class: 'footnote', style: { margin: '0' } }, 'Missed words are added to My weak words when you save, so you can practise them here.')),
-    footer: [againBtn, saveBtn],
+      h('p', { class: 'footnote', style: { margin: '0' } }, 'Try missed words plays only these words, once each. Saving adds them to My weak words.')),
+    footer: [saveBtn, againBtn],
     onClose: function () { cancelSpeech(); R = null; }
   });
 }

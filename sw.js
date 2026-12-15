@@ -6,9 +6,9 @@
 const CACHE = 'diction-shell-v1';
 const SHELL = [
   './', './index.html', './manifest.json',
-  './style.css', './shadowing.css', './teleprompter.css', './speak60.css', './log.css',
-  './app.js', './utils.js', './storage.js', './starterData.js', './speech.js',
-  './shadowing.js', './teleprompter.js', './speak60.js', './log.js',
+  './style.css', './shadowing.css', './teleprompter.css', './slice.css', './log.css',
+  './app.js', './utils.js', './storage.js', './starterData.js', './speech.js', './recognizer.js', './matcher.js',
+  './shadowing.js', './teleprompter.js', './slice.js', './log.js',
   './pwa-192x192.png', './pwa-512x512.png', './pwa-maskable-512x512.png', './apple-touch-icon.png', './icon.svg'
 ];
 

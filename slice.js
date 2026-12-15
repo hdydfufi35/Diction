@@ -55,6 +55,9 @@ export async function mount(container, ctx) {
   renderIdle();
 }
 
+/** Lets another tab (Log) choose which list Slice opens with, e.g. preselect('weak'). */
+export function preselect(id) { selectedId = id; }
+
 export function unmount() {
   if (S) hardStop();
   R = null;
